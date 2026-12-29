@@ -655,7 +655,7 @@ impl ShaderIndex {
         {
             path.to_path_buf()
         } else {
-            fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+            crate::workspace::canonicalize_clean(path)
         };
         let ext = canon
             .extension()
@@ -756,7 +756,7 @@ impl ShaderIndex {
         if let Some(v) = self.file_includes.get(path) {
             return v.clone();
         }
-        let canon = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let canon = crate::workspace::canonicalize_clean(path);
         self.file_includes.get(&canon).cloned().unwrap_or_default()
     }
 
@@ -765,7 +765,7 @@ impl ShaderIndex {
         let matches = |e: &EntryPoint| {
             e.line == pos.line && pos.character >= e.start_char && pos.character <= e.end_char
         };
-        let canon = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let canon = crate::workspace::canonicalize_clean(path);
         let blocks = self
             .shader_blocks
             .get(path)
@@ -955,7 +955,7 @@ impl ShaderIndex {
             from_text
         };
         if let Some(r) = find_function_def_in_text(from_text, func_name) {
-            let canon = fs::canonicalize(from_path).unwrap_or_else(|_| from_path.to_path_buf());
+            let canon = crate::workspace::canonicalize_clean(from_path);
             return Some((canon, r));
         }
         let mut visited = HashSet::new();
@@ -965,7 +965,7 @@ impl ShaderIndex {
             .filter_map(|i| i.resolved)
             .collect();
         while let Some(p) = queue.pop() {
-            let canon = fs::canonicalize(&p).unwrap_or(p);
+            let canon = crate::workspace::canonicalize_clean(&p);
             if !visited.insert(canon.clone()) {
                 continue;
             }
@@ -1002,7 +1002,7 @@ fn collect_shader_files(dir: &Path, out: &mut Vec<PathBuf>) {
                 ext.to_ascii_lowercase().as_str(),
                 "shader" | "hlsl" | "cginc" | "hlsli" | "hlslinc" | "compute"
             ) {
-                out.push(fs::canonicalize(&path).unwrap_or(path));
+                out.push(crate::workspace::canonicalize_clean(&path));
             }
         }
     }
@@ -1180,7 +1180,7 @@ pub fn parse_hlsl_directives(
             if let Some((spec, s_col, e_col)) = extract_include_span(raw_line) {
                 let resolved = ws
                     .resolve_include(file_path, &spec)
-                    .map(|p| fs::canonicalize(&p).unwrap_or(p));
+                    .map(|p| crate::workspace::canonicalize_clean(&p));
                 includes.push(IncludeRef {
                     raw: spec,
                     with_pragmas,
@@ -1679,7 +1679,7 @@ Shader "Test/Demo" {
             cg_includes_dir: None,
         };
         let mut idx = ShaderIndex::build(&ws);
-        let canon = fs::canonicalize(&shader_path).unwrap_or(shader_path);
+        let canon = crate::workspace::canonicalize_clean(&shader_path);
         let ctxs = idx.contexts_for_file(&ws, &canon);
         assert_eq!(ctxs.len(), 1);
         let keywords = ctxs[0].all_keywords();

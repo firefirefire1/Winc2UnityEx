@@ -14,10 +14,15 @@ MANAGED = {
 
 def configure(path, remove=False):
     base = Path(__file__).resolve().parent
-    desired = {lang: {"command": str(base / bin_name)} for lang, (bin_name, _) in MANAGED.items()}
+    ext = ".exe" if os.name == "nt" else ""
+    desired = {lang: {"command": str(base / f"{bin_name}{ext}")} for lang, (bin_name, _) in MANAGED.items()}
     allowed = {
-        lang: {desired[lang]["command"], *(str(base / old) for old in legacies)}
-        for lang, (_, legacies) in MANAGED.items()
+        lang: {
+            desired[lang]["command"],
+            str(base / bin_name),
+            *(str(base / old) for old in legacies),
+        }
+        for lang, (bin_name, legacies) in MANAGED.items()
     }
 
     original = path.read_bytes()
@@ -67,4 +72,9 @@ def configure(path, remove=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--remove", action="store_true")
-    configure(Path.home() / "Library/Application Support/winc/config.json", parser.parse_args().remove)
+    if os.name == "nt":
+        appdata = os.environ.get("APPDATA")
+        cfg_path = (Path(appdata) if appdata else Path.home() / "AppData/Roaming") / "winc/config.json"
+    else:
+        cfg_path = Path.home() / "Library/Application Support/winc/config.json"
+    configure(cfg_path, parser.parse_args().remove)

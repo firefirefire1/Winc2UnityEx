@@ -1,4 +1,5 @@
-.tools/
+.tools/*
+!.tools/ownself/
 .local/
 __pycache__/
 /shader-lsp/target/

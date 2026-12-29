@@ -14,7 +14,7 @@ pub struct UnityWorkspace {
 impl UnityWorkspace {
     pub fn discover(start: &Path) -> Self {
         let root = find_unity_root(start).unwrap_or_else(|| start.to_path_buf());
-        let root = fs::canonicalize(&root).unwrap_or(root);
+        let root = canonicalize_clean(&root);
         let unity_version = read_unity_version(&root);
         let package_roots = scan_package_roots(&root);
         let (dxc_library_dir, cg_includes_dir) = find_unity_install_paths(unity_version.as_deref());
@@ -87,6 +87,27 @@ impl UnityWorkspace {
     }
 }
 
+pub fn strip_verbatim_prefix(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Some(s) = path.to_str() {
+            if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+                return PathBuf::from(format!(r"\\{rest}"));
+            }
+            if let Some(rest) = s.strip_prefix(r"\\?\") {
+                return PathBuf::from(rest);
+            }
+        }
+    }
+    path
+}
+
+pub fn canonicalize_clean(path: &Path) -> PathBuf {
+    fs::canonicalize(path)
+        .map(strip_verbatim_prefix)
+        .unwrap_or_else(|_| path.to_path_buf())
+}
+
 pub fn normalize_path(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for comp in path.components() {
@@ -148,7 +169,7 @@ fn scan_package_roots(root: &Path) -> HashMap<String, PathBuf> {
             };
             let pkg = fname.split('@').next().unwrap_or(fname);
             let key = format!("Packages/{pkg}");
-            let canon = fs::canonicalize(&path).unwrap_or(path);
+            let canon = canonicalize_clean(&path);
             map.insert(key, canon);
         }
     }
@@ -164,7 +185,7 @@ fn scan_package_roots(root: &Path) -> HashMap<String, PathBuf> {
                 continue;
             };
             let key = format!("Packages/{fname}");
-            let canon = fs::canonicalize(&path).unwrap_or(path);
+            let canon = canonicalize_clean(&path);
             map.insert(key, canon);
         }
     }
@@ -172,28 +193,70 @@ fn scan_package_roots(root: &Path) -> HashMap<String, PathBuf> {
 }
 
 fn find_unity_install_paths(version: Option<&str>) -> (Option<PathBuf>, Option<PathBuf>) {
+    let dxc_lib = libloading::library_filename("dxcompiler");
     let env_dxc = std::env::var_os("WINC_SHADER_DXC_DIR")
         .or_else(|| std::env::var_os("S0_DXC"))
         .map(PathBuf::from)
-        .filter(|p| p.join("libdxcompiler.dylib").is_file() || p.is_dir());
+        .filter(|p| p.join(&dxc_lib).is_file() || p.is_dir());
 
     let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Some(v) = version {
-        candidates.push(PathBuf::from(format!("/Applications/Unity/{v}/Unity.app/Contents")));
-        candidates.push(PathBuf::from(format!(
-            "/Applications/Unity/Hub/Editor/{v}/Unity.app/Contents"
-        )));
+    #[cfg(windows)]
+    {
+        let mut bases: Vec<PathBuf> = Vec::new();
+        for env_key in ["ProgramFiles", "ProgramFiles(x86)"] {
+            if let Some(pf) = std::env::var_os(env_key) {
+                let pf = PathBuf::from(pf);
+                bases.push(pf.join("Unity").join("Hub").join("Editor"));
+                bases.push(pf.join("Unity"));
+            }
+        }
+        bases.push(PathBuf::from(r"C:\Program Files\Unity\Hub\Editor"));
+        bases.push(PathBuf::from(r"C:\Program Files\Unity"));
+
+        if let Some(v) = version {
+            for base in &bases {
+                let data = base.join(v).join("Editor").join("Data");
+                if data.is_dir() && !candidates.contains(&data) {
+                    candidates.push(data);
+                }
+            }
+        }
+        for base in &bases {
+            if let Ok(entries) = fs::read_dir(base) {
+                let mut dirs: Vec<PathBuf> = entries
+                    .flatten()
+                    .map(|e| e.path().join("Editor").join("Data"))
+                    .filter(|p| p.is_dir())
+                    .collect();
+                dirs.sort();
+                dirs.reverse();
+                for d in dirs {
+                    if !candidates.contains(&d) {
+                        candidates.push(d);
+                    }
+                }
+            }
+        }
     }
-    for base in ["/Applications/Unity", "/Applications/Unity/Hub/Editor"] {
-        if let Ok(entries) = fs::read_dir(base) {
-            let mut dirs: Vec<PathBuf> = entries
-                .flatten()
-                .map(|e| e.path().join("Unity.app/Contents"))
-                .filter(|p| p.is_dir())
-                .collect();
-            dirs.sort();
-            dirs.reverse();
-            candidates.extend(dirs);
+    #[cfg(not(windows))]
+    {
+        if let Some(v) = version {
+            candidates.push(PathBuf::from(format!("/Applications/Unity/{v}/Unity.app/Contents")));
+            candidates.push(PathBuf::from(format!(
+                "/Applications/Unity/Hub/Editor/{v}/Unity.app/Contents"
+            )));
+        }
+        for base in ["/Applications/Unity", "/Applications/Unity/Hub/Editor"] {
+            if let Ok(entries) = fs::read_dir(base) {
+                let mut dirs: Vec<PathBuf> = entries
+                    .flatten()
+                    .map(|e| e.path().join("Unity.app/Contents"))
+                    .filter(|p| p.is_dir())
+                    .collect();
+                dirs.sort();
+                dirs.reverse();
+                candidates.extend(dirs);
+            }
         }
     }
 
@@ -201,15 +264,37 @@ fn find_unity_install_paths(version: Option<&str>) -> (Option<PathBuf>, Option<P
     let mut cg_dir = None;
     for contents in candidates {
         if dxc_dir.is_none() {
-            let fw = contents.join("Frameworks");
-            if fw.join("libdxcompiler.dylib").is_file() {
-                dxc_dir = Some(fw);
+            let dxc_subdirs: &[&[&str]] = if cfg!(windows) {
+                &[&["Tools"], &["Tools", "dxc"], &["Frameworks"]]
+            } else {
+                &[&["Frameworks"]]
+            };
+            for parts in dxc_subdirs {
+                let mut cand = contents.clone();
+                for part in *parts {
+                    cand.push(part);
+                }
+                if cand.join(&dxc_lib).is_file() {
+                    dxc_dir = Some(cand);
+                    break;
+                }
             }
         }
         if cg_dir.is_none() {
-            let cg = contents.join("CGIncludes");
-            if cg.is_dir() {
-                cg_dir = Some(cg);
+            let cg_subdirs: &[&[&str]] = if cfg!(windows) {
+                &[&["Resources", "CGIncludes"], &["CGIncludes"]]
+            } else {
+                &[&["CGIncludes"], &["Resources", "CGIncludes"]]
+            };
+            for parts in cg_subdirs {
+                let mut cand = contents.clone();
+                for part in *parts {
+                    cand.push(part);
+                }
+                if cand.is_dir() {
+                    cg_dir = Some(cand);
+                    break;
+                }
             }
         }
         if dxc_dir.is_some() && cg_dir.is_some() {

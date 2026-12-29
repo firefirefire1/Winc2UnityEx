@@ -15,7 +15,8 @@ import sys
 import threading
 import time
 from typing import Any, Callable
-from urllib.parse import unquote, urlparse
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 from completion import CompletionEnhancer
 from hover import HoverEnhancer
@@ -58,9 +59,11 @@ def uri_to_path(uri: str) -> Path | None:
     if not uri or not uri.startswith("file://"):
         return None
     parsed = urlparse(uri)
-    raw = unquote(parsed.path)
+    raw = url2pathname(parsed.path)
     if not raw:
         return None
+    if parsed.netloc and parsed.netloc not in ("", "localhost"):
+        raw = f"\\\\{parsed.netloc}{raw}" if os.name == "nt" else f"//{parsed.netloc}{raw}"
     return Path(raw).resolve()
 
 
@@ -1742,6 +1745,11 @@ class UnityLspProxy:
 
 
 def run_proxy(root: Path, server: Path, cache_dir: Path, mode: str = "auto") -> None:
+    if os.name == "nt":
+        import msvcrt
+
+        msvcrt.setmode(sys.stdin.fileno(), os.O_BINARY)
+        msvcrt.setmode(sys.stdout.fileno(), os.O_BINARY)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     proxy = UnityLspProxy(root=root, server=server, cache_dir=cache_dir, mode=mode)
     proxy.run()

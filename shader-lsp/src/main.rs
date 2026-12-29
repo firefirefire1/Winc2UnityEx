@@ -539,7 +539,7 @@ impl Server {
         };
         let uri = canonicalize_uri(raw_uri);
         let raw_path = uri_to_path(&uri).unwrap_or_else(|| PathBuf::from(&uri));
-        let path = std::fs::canonicalize(&raw_path).unwrap_or(raw_path);
+        let path = crate::workspace::canonicalize_clean(&raw_path);
         let language_id = td
             .get("languageId")
             .and_then(Value::as_str)

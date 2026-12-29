@@ -1,6 +1,6 @@
 use crate::protocol::{Diagnostic, Range};
 use crate::shaderlab::{ShaderContext, ShaderStageKind};
-use crate::workspace::{normalize_path, UnityWorkspace};
+use crate::workspace::{canonicalize_clean, normalize_path, UnityWorkspace};
 use regex::Regex;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -45,7 +45,7 @@ struct DxcIncludeCache {
 
 impl DxcIncludeCache {
     fn is_immutable_path(path: &Path) -> bool {
-        let s = path.to_string_lossy();
+        let s = path.to_string_lossy().replace('\\', "/");
         s.contains("/Library/PackageCache/") || s.contains("/CGIncludes/")
     }
 
@@ -109,10 +109,11 @@ impl DxcWorker {
         let (tx, rx) = mpsc::channel::<WorkerMsg>();
         let latest_state: Arc<Mutex<HashMap<String, u64>>> = Arc::new(Mutex::new(HashMap::new()));
         let latest_clone = Arc::clone(&latest_state);
+        let dxc_lib = libloading::library_filename("dxcompiler");
         let available = ws
             .dxc_library_dir
             .as_ref()
-            .map(|d| d.join("libdxcompiler.dylib").is_file())
+            .map(|d| d.join(&dxc_lib).is_file())
             .unwrap_or(false);
 
         thread::spawn(move || {
@@ -442,7 +443,15 @@ impl UnityDxc {
 
             // Included sources carry their absolute identity. A same-named
             // sibling must never publish diagnostics to this buffer.
-            if Path::new(file_str) != target_path
+            let same_path = if cfg!(windows) {
+                normalize_path(Path::new(file_str))
+                    .to_string_lossy()
+                    .replace('\\', "/")
+                    .eq_ignore_ascii_case(&target_path.to_string_lossy().replace('\\', "/"))
+            } else {
+                Path::new(file_str) == target_path
+            };
+            if !same_path
                 && !(target_path == root && root.file_name().is_some_and(|name| name == file_str))
             {
                 continue;
@@ -621,7 +630,7 @@ impl MemoryIncludeHandler<'_> {
             }
             let res = if as_path.is_file() {
                 let p = normalize_path(as_path);
-                Some(fs::canonicalize(&p).unwrap_or(p))
+                Some(canonicalize_clean(&p))
             } else {
                 None
             };
@@ -640,7 +649,7 @@ impl MemoryIncludeHandler<'_> {
             }
             let cand = normalize_path(&dir.join(norm));
             let res = if cand.is_file() {
-                Some(fs::canonicalize(&cand).unwrap_or(cand))
+                Some(canonicalize_clean(&cand))
             } else {
                 None
             };
@@ -658,7 +667,7 @@ impl MemoryIncludeHandler<'_> {
         let res = self
             .ws
             .resolve_include(self.root_file, norm)
-            .map(|p| fs::canonicalize(&p).unwrap_or(p));
+            .map(|p| canonicalize_clean(&p));
         self.cache.resolve_cache.insert(ws_key, res.clone());
         res
     }

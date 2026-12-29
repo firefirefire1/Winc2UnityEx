@@ -8,7 +8,7 @@
   "version": "0.1.0",
   "winc": ">=0.3.1000",
   "description": "%plugin.description%",
-  "platforms": ["macos"],
+  "platforms": ["macos", "windows"],
   "permissions": [
     {
       "kind": "process",
@@ -70,17 +70,17 @@
       {
         "language": "csharp",
         "command": "winc-unity-csharp-lsp",
-        "platforms": ["macos"]
+        "platforms": ["macos", "windows"]
       },
       {
         "language": "shaderlab",
         "command": "winc-unity-shader-lsp",
-        "platforms": ["macos"]
+        "platforms": ["macos", "windows"]
       },
       {
         "language": "unity-hlsl",
         "command": "winc-unity-shader-lsp",
-        "platforms": ["macos"]
+        "platforms": ["macos", "windows"]
       }
     ]
   }

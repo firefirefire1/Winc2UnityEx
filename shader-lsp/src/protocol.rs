@@ -129,6 +129,10 @@ pub fn uri_to_path(uri: &str) -> Option<PathBuf> {
     if uri.starts_with('/') {
         return Some(PathBuf::from(uri));
     }
+    #[cfg(windows)]
+    if uri.as_bytes().get(1) == Some(&b':') {
+        return Some(PathBuf::from(uri));
+    }
     None
 }
 
@@ -148,7 +152,7 @@ pub fn path_to_uri(path: &Path) -> String {
 pub fn canonicalize_uri(uri: &str) -> String {
     if let Some(p) = uri_to_path(uri) {
         if let Ok(canon) = std::fs::canonicalize(&p) {
-            return path_to_uri(&canon);
+            return path_to_uri(&crate::workspace::strip_verbatim_prefix(canon));
         }
         return path_to_uri(&p);
     }

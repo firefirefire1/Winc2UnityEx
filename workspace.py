@@ -6,6 +6,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 
@@ -117,10 +118,12 @@ class UnityWorkspace:
             if script_asm_dir.is_dir()
             else {}
         )
-        root_str = str(self.root)
-        assets_prefix = root_str + os.sep + "Assets" + os.sep
-        packages_prefix = root_str + os.sep + "Packages" + os.sep
-        pkg_cache_prefix = root_str + os.sep + "Library" + os.sep + "PackageCache" + os.sep
+        root_str = os.path.normcase(str(self.root))
+        assets_prefix = root_str + os.sep + os.path.normcase("Assets") + os.sep
+        packages_prefix = root_str + os.sep + os.path.normcase("Packages") + os.sep
+        pkg_cache_prefix = (
+            root_str + os.sep + os.path.normcase("Library") + os.sep + os.path.normcase("PackageCache") + os.sep
+        )
 
         by_name: dict[str, ProjectInfo] = {}
         asm_map: dict[str, str] = {}
@@ -143,9 +146,10 @@ class UnityWorkspace:
                     full_str = os.path.normpath(norm_inc)
                 else:
                     full_str = os.path.normpath(os.path.join(proj_dir_str, norm_inc))
-                is_ed = full_str.startswith(assets_prefix) or (
-                    full_str.startswith(packages_prefix)
-                    and not full_str.startswith(pkg_cache_prefix)
+                norm_full = os.path.normcase(full_str)
+                is_ed = norm_full.startswith(assets_prefix) or (
+                    norm_full.startswith(packages_prefix)
+                    and not norm_full.startswith(pkg_cache_prefix)
                 )
                 # P1-1: Resolve symlinks only for editable files (37 vs 4,916 lstats!).
                 resolved = Path(full_str).resolve() if is_ed else Path(full_str)
@@ -479,20 +483,27 @@ def is_unity_project(root: Path) -> bool:
     ).is_dir()
 
 
+def _exec_or_run(argv: list[str]) -> None:
+    if os.name == "nt":
+        raise SystemExit(subprocess.call(argv))
+    os.execv(argv[0], argv)
+
+
 def main() -> None:
     root = Path.cwd()
-    server = BASE / ".tools" / "csharp-ls"
+    exe_name = "csharp-ls.exe" if os.name == "nt" else "csharp-ls"
+    server = BASE / ".tools" / exe_name
     if not server.is_file():
         raise SystemExit(f"Install csharp-ls 0.28.0 in {server.parent}")
     mode = os.environ.get("WINC_UNITY_LSP_MODE", "auto").strip().lower() or "auto"
     if not is_unity_project(root):
-        os.execv(server, [str(server)])
+        _exec_or_run([str(server)])
     if mode == "full":
         try:
             slnx = solution(root, BASE / ".local" / "solutions")
         except (ValueError, OSError, ET.ParseError) as error:
             raise SystemExit(str(error))
-        os.execv(server, [str(server), "--solution", str(slnx)])
+        _exec_or_run([str(server), "--solution", str(slnx)])
     from proxy import run_proxy
 
     run_proxy(root=root, server=server, cache_dir=BASE / ".local" / "solutions", mode=mode)

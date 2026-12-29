@@ -1,6 +1,6 @@
 # Winc2Unity
 
-Winc2Unity 是面向 Winc 编辑器的 Unity 集成插件，通过声明式插件接入 Unity C#、ShaderLab 与 Unity HLSL 语言服务，并提供 ShaderLab、ComputeShader 与 Unity HLSL 语法定义和高亮。插件当前支持 macOS 上的 Unity 工程，打开可信工程根目录后即可在 `.cs`、`.shader`、`.hlsl`、`.compute`、`.cginc`、`.hlsli` 等文件中使用。
+Winc2Unity 是面向 Winc 编辑器的 Unity 集成插件，通过声明式插件接入 Unity C#、ShaderLab 与 Unity HLSL 语言服务，并提供 ShaderLab、ComputeShader 与 Unity HLSL 语法定义和高亮。插件支持 **macOS** 与 **Windows** 上的 Unity 工程，打开可信工程根目录后即可在 `.cs`、`.shader`、`.hlsl`、`.compute`、`.cginc`、`.hlsli` 等文件中使用。
 
 ## Winc 适用性
 
@@ -53,7 +53,54 @@ DXC 成功验证当前 HLSL 后，代理通过内部 Hover 请求的可选字段
 
 ## 构建与安装
 
-插件当前面向 macOS，依赖 Python 3.9+、.NET SDK 10 与 Rust 工具链；Shader 的 Unity DXC 诊断依赖用户环境中的 Unity 编辑器及其 `libdxcompiler`。
+插件支持 **Windows** 与 **macOS**，依赖 **Python 3.9+**、**.NET SDK 10**、**Rust 工具链** 与 **Git**；Shader 的 Unity DXC 诊断依赖本机 Unity 编辑器自带的 `dxcompiler.dll`（Windows）或 `libdxcompiler.dylib`（macOS）。
+
+### Windows 安装与使用说明（开箱即用，免装 Rust）
+
+本仓库已预编译并内置了 Windows x64 产物（`winc-unity-csharp-lsp.exe`、`winc-unity-shader-lsp.exe` 与打好补丁的 `.tools/ownself/`），**普通用户无需安装 Rust 工具链，也无需自行编译**。
+
+#### 1. 环境准备
+- **Python 3.9+**（确保 `python` 在 `PATH` 中可用）
+- **.NET SDK 10**（`dotnet --version` 为 `10.x`，用于运行 `csharp-ls` 和 Shader 语义后端 `ownself`）
+- **Unity Editor**（可选但推荐，用于 Shader DXC 诊断与 `CGIncludes` 头文件解析）：插件会自动扫描 `C:\Program Files\Unity\Hub\Editor\<版本>\Editor\Data\` 下的 `Tools\dxcompiler.dll` 与 `Resources\CGIncludes`（及旧版 `CGIncludes`）。如果 Unity 安装在自定义盘符或路径，可设置环境变量 `WINC_SHADER_DXC_DIR` 指向 `dxcompiler.dll` 所在目录。
+
+#### 2. 克隆插件到 Winc 插件目录
+建议直接克隆到 `%APPDATA%\winc\plugins\laevatain.unity`（安装后目录路径不要移动）：
+
+```powershell
+git clone https://github.com/firefirefire1/Winc2UnityEx.git "$env:APPDATA\winc\plugins\laevatain.unity"
+cd "$env:APPDATA\winc\plugins\laevatain.unity"
+```
+
+#### 3. 运行一键初始化脚本
+在插件根目录的 PowerShell 中执行 [setup_windows.ps1](setup_windows.ps1)：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup_windows.ps1 -EnableInWinc
+```
+
+该脚本会自动完成：
+1. 安装 `csharp-ls 0.28.0` 到 `.tools\csharp-ls.exe`；
+2. 将插件目录加入当前用户的 `PATH`（让 Winc 能找到 `winc-unity-csharp-lsp.exe` 与 `winc-unity-shader-lsp.exe`）；
+3. 在 `%APPDATA%\winc\config.json` 中自动开启 `lsp.enabled`、`plugins.enabled` 和 `plugins.active["laevatain.unity"]`（不加 `-EnableInWinc` 则仅装工具和配 `PATH`）。
+
+#### 4. 重启 Winc 并打开 Unity 工程
+1. **完全关闭并重启 Winc**（使新写入的用户 `PATH` 生效）。
+2. 确保 Unity 工程根目录已生成 `.sln` 与 `.csproj`（用 Unity 自带的 `Visual Studio Editor` 等包生成即可，**无需安装第三方 Winc 桥接包**；若已安装 `unity-ide-winc` 用于从 Unity 双击跳转 Winc，二者互不冲突可共存）。
+3. 用 Winc 打开 Unity 工程根目录，按提示放行 `winc-unity-csharp-lsp` 与 `winc-unity-shader-lsp` 的进程权限，即可在 `.cs`、`.shader`、`.hlsl`、`.compute`、`.cginc`、`.hlsli` 中使用。
+
+#### 5. Windows 常见问题排查
+- **提示「在本机登录环境的 PATH 中未找到 `winc-unity-csharp-lsp.exe`」**：确认插件目录已在用户 `PATH` 中，并**彻底关闭重启 Winc**；可新开一个 PowerShell 执行 `where.exe winc-unity-csharp-lsp.exe` 与 `where.exe winc-unity-shader-lsp.exe` 确认能输出插件目录路径。
+- **Unity 安装在非 `C:\Program Files` 路径导致没有 Shader DXC 诊断**：设置系统/用户环境变量 `WINC_SHADER_DXC_DIR` 为 Unity 的 `Editor\Data\Tools`（即包含 `dxcompiler.dll` 的目录）后重启 Winc。
+
+#### 6. （可选）在 Windows 上从源码重新编译
+仅当你修改了 `shader-lsp/` Rust 源码、`shader-lsp/backend/` 补丁或 [winc_csharp_launcher.rs](winc_csharp_launcher.rs) 时才需要。安装 Rust 工具链（`x86_64-pc-windows-msvc` 或 `x86_64-pc-windows-gnu`）后运行 [build_windows.ps1](build_windows.ps1)：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build_windows.ps1 -AddToPath
+```
+
+### macOS 构建与安装
 
 ```sh
 dotnet tool install csharp-ls --version 0.28.0 --tool-path "$PWD/.tools"
@@ -64,8 +111,8 @@ ln -s "$PWD/winc-unity-shader-lsp" /opt/homebrew/bin/winc-unity-shader-lsp
 ln -s "$PWD/winc-unity-csharp-lsp" /opt/homebrew/bin/winc-unity-csharp-lsp
 ```
 
-已有 shaderlab-ls 仓库时可跳过克隆，运行 `bash build_shader_backend.sh /path/to/shaderlab-ls`。脚本从固定提交 `dc7c622` 导出临时副本并应用 [shader-lsp/shaderlab-ls.patch](shader-lsp/shaderlab-ls.patch)，构建到 `.tools/ownself/`。补丁包含语义 token 隔离、字段悬停快路径和按文档宏环境（`shaderlab.setDocumentMacros`）等 Winc2Unity 专用改动；`winc-unity-shader-lsp` 与 `.tools/ownself/` 按同一版本配套构建与发布，不针对其他 ownself 版本做兼容。环境变量 `WINC_SHADER_OWNSELF` 仅用于调试时显式指定包含同一补丁的 ownself 构建。
+已有 shaderlab-ls 仓库时可跳过克隆，运行 `bash build_shader_backend.sh /path/to/shaderlab-ls`（Windows 下运行 `powershell -ExecutionPolicy Bypass -File .\build_shader_backend.ps1 -SourceRepo D:\path\to\shaderlab-ls`）。脚本从固定提交 `dc7c622` 导出临时副本并应用 [shader-lsp/shaderlab-ls.patch](shader-lsp/shaderlab-ls.patch)，构建到 `.tools/ownself/`。补丁包含语义 token 隔离、字段悬停快路径和按文档宏环境（`shaderlab.setDocumentMacros`）等 Winc2Unity 专用改动；`winc-unity-shader-lsp` 与 `.tools/ownself/` 按同一版本配套构建与发布，不针对其他 ownself 版本做兼容。环境变量 `WINC_SHADER_OWNSELF` 仅用于调试时显式指定包含同一补丁的 ownself 构建。
 
 Shader 代理只发布 Unity DXC 诊断，初始化时关闭语义后端的重复诊断。当前上下文启用关键字会以 `definedMacros` 形式按文档同步给 ownself，未启用关键字按 ownself 编辑器关闭环境处理；切换变体、上下文或关闭文档时同步更新或清理，不会遗留到其他文档。
 
-将仓库绝对路径加入 Winc 配置的 `plugins.dev` 后重新打开 Winc，按提示确认工作区的进程权限，即可通过 [plugin.json](plugin.json) 加载插件。插件声明的命令 `winc-unity-shader-lsp` 与 `winc-unity-csharp-lsp` 需要位于 Winc 可见的 PATH 中（示例使用 `/opt/homebrew/bin`，可按实际环境调整）。已有用户级 C# 命令时，该命令优先。
+macOS 上将仓库绝对路径加入 Winc 配置的 `plugins.dev` 后重新打开 Winc，按提示确认工作区的进程权限，即可通过 [plugin.json](plugin.json) 加载插件。插件声明的命令 `winc-unity-shader-lsp` 与 `winc-unity-csharp-lsp` 需要位于 Winc 可见的 PATH 中（示例使用 `/opt/homebrew/bin`，可按实际环境调整）。已有用户级 C# 命令时，该命令优先。

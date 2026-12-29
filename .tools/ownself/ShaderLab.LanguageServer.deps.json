@@ -1,0 +1,109 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "ShaderLab.LanguageServer/0.1.0-dev": {
+        "dependencies": {
+          "ShaderLab.Workspaces": "1.0.0"
+        },
+        "runtime": {
+          "ShaderLab.LanguageServer.dll": {}
+        }
+      },
+      "ShaderLab.Preprocessing/1.0.0": {
+        "dependencies": {
+          "ShaderLab.Syntax": "1.0.0",
+          "ShaderLab.Text": "1.0.0"
+        },
+        "runtime": {
+          "ShaderLab.Preprocessing.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      },
+      "ShaderLab.Semantics/1.0.0": {
+        "dependencies": {
+          "ShaderLab.Preprocessing": "1.0.0",
+          "ShaderLab.Syntax": "1.0.0",
+          "ShaderLab.Text": "1.0.0"
+        },
+        "runtime": {
+          "ShaderLab.Semantics.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      },
+      "ShaderLab.Syntax/1.0.0": {
+        "dependencies": {
+          "ShaderLab.Text": "1.0.0"
+        },
+        "runtime": {
+          "ShaderLab.Syntax.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      },
+      "ShaderLab.Text/1.0.0": {
+        "runtime": {
+          "ShaderLab.Text.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      },
+      "ShaderLab.Workspaces/1.0.0": {
+        "dependencies": {
+          "ShaderLab.Preprocessing": "1.0.0",
+          "ShaderLab.Semantics": "1.0.0",
+          "ShaderLab.Syntax": "1.0.0",
+          "ShaderLab.Text": "1.0.0"
+        },
+        "runtime": {
+          "ShaderLab.Workspaces.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "ShaderLab.LanguageServer/0.1.0-dev": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "ShaderLab.Preprocessing/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "ShaderLab.Semantics/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "ShaderLab.Syntax/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "ShaderLab.Text/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "ShaderLab.Workspaces/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

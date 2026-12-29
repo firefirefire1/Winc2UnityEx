@@ -273,6 +273,7 @@ pub fn find_ownself_binary() -> Option<PathBuf> {
 
     let rel_candidates = [
         "ShaderLab.LanguageServer.dll",
+        "ShaderLab.LanguageServer.exe",
         "ShaderLab.LanguageServer",
         ".tools/ownself/ShaderLab.LanguageServer.dll",
         ".local/s0/own/src/ShaderLab.LanguageServer/bin/Release/net10.0/ShaderLab.LanguageServer.dll",

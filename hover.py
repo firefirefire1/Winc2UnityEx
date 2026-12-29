@@ -864,9 +864,14 @@ class HoverEnhancer:
             uri = loc.get("uri") or loc.get("targetUri") or ""
             if not uri.startswith("file://"):
                 continue
-            from urllib.parse import unquote, urlparse
+            from urllib.parse import urlparse
+            from urllib.request import url2pathname
 
-            def_path = Path(unquote(urlparse(uri).path)).resolve()
+            parsed = urlparse(uri)
+            raw_path = url2pathname(parsed.path)
+            if not raw_path:
+                continue
+            def_path = Path(raw_path).resolve()
             rng = loc.get("range") or loc.get("targetSelectionRange") or {}
             def_line = int((rng.get("start") or {}).get("line", 0))
             src_info = self._inspect_source_at(def_path, def_line)
